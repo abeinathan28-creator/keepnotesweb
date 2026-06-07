@@ -402,6 +402,45 @@ async function restoreFromCloud(email, password) {
     return false;
 }
 
+// Generate secure salt, derive key, save salt and validation string encrypted to local storage, and return the derived key.
+async function initializeVaultLocally(password) {
+    try {
+        const saltBytes = window.crypto.getRandomValues(new Uint8Array(16));
+        const saltBase64 = arrayBufferToBase64(saltBytes.buffer);
+        
+        const key = await deriveMasterKey(password, saltBytes);
+        const encryptedValidation = await encryptText("KEEP_NOTES_SECURE_VAL", key);
+        
+        localStorage.setItem("crypto_salt", saltBase64);
+        localStorage.setItem("crypto_validation", encryptedValidation);
+        
+        return key;
+    } catch (e) {
+        console.error("Local vault initialization failed under WebCrypto context:", e);
+        return null;
+    }
+}
+
+// Derive key, decrypt validation string, and return key if validation matches
+async function unlockVaultLocally(password) {
+    try {
+        const saltBase64 = localStorage.getItem("crypto_salt");
+        const valBase64 = localStorage.getItem("crypto_validation");
+        if (!saltBase64 || !valBase64) return null;
+        
+        const saltBytes = new Uint8Array(base64ToArrayBuffer(saltBase64));
+        const key = await deriveMasterKey(password, saltBytes);
+        const validationDecrypted = await decryptText(valBase64, key);
+        
+        if (validationDecrypted === "KEEP_NOTES_SECURE_VAL") {
+            return key;
+        }
+    } catch (e) {
+        console.error("Local vault unlock failed under WebCrypto context:", e);
+    }
+    return null;
+}
+
 
 // --- 5. DETAILED UI RENDER ENGINE (GRID, CARDS, DIALOG RENDERS) ---
 
